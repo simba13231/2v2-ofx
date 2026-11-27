@@ -24,13 +24,13 @@ jobs:
       OFX_UPDATE_OWNER: ${{ github.repository_owner }}
       OFX_UPDATE_REPO: ${{ github.event.repository.name }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0   # version is derived from commit count
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: build userscript
         run: node tools/build-userscript.mjs
