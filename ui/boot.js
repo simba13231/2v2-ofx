@@ -176,6 +176,14 @@
       setCamera: function (cam) { esp.setCamera(cam); },
       setEntities: function (list) { esp.setEntities(list); },
       setItems: function (list) { esp.setItems(list); },
+      // Console handle: OFX.net() answers "is the decoder alive" in one line.
+      net: function () {
+        var s = net ? net.stats : null;
+        var list = net ? net.entities() : [];
+        var out = { version: '0.1.0', packets: s ? s.packets : 0, parsed: s ? s.parsed : 0, entities: list.length, selfId: net ? net.selfId : 0, radar: esp.settings.radar, canvas: !!esp.canvas && esp.canvas.isConnected };
+        console.log('[ofx] net', out);
+        return out;
+      },
       version: '0.1.0',
     };
     // Ad stacks on this site append/rewrite documentElement children constantly.

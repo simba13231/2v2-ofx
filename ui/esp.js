@@ -51,7 +51,9 @@
     s.width = '100%';
     s.height = '100%';
     s.pointerEvents = 'none';
-    s.zIndex = '2147482000';
+    // Ad iframes on 2v2.io inject themselves near the top of the stack; sit
+    // above every one of them but below the browser's own UI layers.
+    s.zIndex = '2147483300';
     s.display = 'block';
     return cv;
   }
@@ -210,7 +212,9 @@
     function drawRadar(W, H) {
       var pal = palette();
       var r = 92;
-      var cx = 24 + r, cy = H - 24 - r;
+      // Left edge, lifted off the bottom: 2v2.io draws its own health bar and
+      // hotbar down there and would bury the dial.
+      var cx = 24 + r, cy = Math.round(H * 0.42);
       var range = Math.max(10, settings.radarRange || 120);
       var scale = r / range;
       ctx.save();
@@ -232,7 +236,9 @@
       ctx.strokeStyle = 'rgba(148,163,184,0.16)';
       ctx.stroke();
 
-      var me = radarSelf;
+      // Until the decoder has voted on a local player, centre on whoever we
+      // do have so the dial still proves the feed is alive.
+      var me = radarSelf || radar[0];
       var yaw = me && isFinite(me.yaw) ? me.yaw * Math.PI / 180 : 0;
       var cos = Math.cos(yaw), sin = Math.sin(yaw);
 
@@ -262,7 +268,9 @@
         ctx.fillStyle = pal.team;
         ctx.fill();
       }
-      label('radar ' + Math.round(range) + 'm', cx - r + 6, cy + r - 8, 'rgba(226,232,240,0.55)', 9);
+      var others = 0;
+      for (var q = 0; q < radar.length; q++) if (!me || radar[q].id !== me.id) others++;
+      label('radar ' + Math.round(range) + 'm \u00b7 ' + others + 'e' + (radarSelf ? '' : ' \u00b7 no self yet'), cx - r + 6, cy + r - 8, 'rgba(226,232,240,0.55)', 9);
       ctx.restore();
     }
 
