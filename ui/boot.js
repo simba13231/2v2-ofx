@@ -78,6 +78,7 @@
     ui.toggle({ tab: vis, id: 'esp.radar', label: 'Radar (live)', value: true, hint: 'reads the game netcode' });
     ui.slider({ tab: vis, id: 'esp.range', label: 'Radar range', min: 40, max: 300, step: 10, value: 120, unit: 'm' });
     ui.label({ tab: vis, id: 'esp.net', label: 'net: waiting for a match' });
+    ui.label({ tab: vis, id: 'esp.cam', label: 'cam: searching' });
     ui.section(vis, 'world');
     ui.toggle({ tab: vis, id: 'esp.items', label: 'Item ESP', value: true });
     ui.select({ tab: vis, id: 'esp.theme', label: 'Palette', options: ['Cyan', 'Red', 'White', 'Team'], value: 'Cyan' });
@@ -142,12 +143,15 @@
     // game with no memory reads. Tabs that need memory stay dark until the
     // il2cpp bridge lands.
     var net = null;
+    var liveSelf = null;
+    var liveList = [];
     try {
       net = window.OfxNet.mount({
         onUpdate: function (list, selfId) {
-          var me = null;
-          for (var i = 0; i < list.length; i++) if (list[i].id === selfId) me = list[i];
-          esp.setRadar(list, me);
+          liveList = list;
+          liveSelf = null;
+          for (var i = 0; i < list.length; i++) if (list[i].id === selfId) liveSelf = list[i];
+          esp.setRadar(list, liveSelf);
           ui.set('esp.net', list.length ? 'net: ' + (list.length - 1) + ' entities' : 'net: waiting for a match');
         },
       });
@@ -155,6 +159,34 @@
       console.error('[ofx] net bridge failed:', err);
       ui.set('esp.net', 'net: bridge failed');
     }
+
+    /* ---- camera bridge ------------------------------------------- */
+    // Unity uploads its view-projection to WebGL every frame; gfx keeps the
+    // candidates and picks the one that puts the local player on screen. No
+    // il2cpp offsets needed, and it tracks the camera through every mode.
+    var gfx = null;
+    var camLocked = false;
+    try {
+      gfx = window.OfxGfx ? window.OfxGfx.mount() : null;
+    } catch (err) {
+      console.error('[ofx] gfx bridge failed:', err);
+    }
+
+    var camTimer = setInterval(function () {
+      if (!gfx) return;
+      var m = gfx.pick(liveSelf);
+      if (m) {
+        esp.setCamera({ matrix: m, width: window.innerWidth, height: window.innerHeight });
+        if (!camLocked) {
+          camLocked = true;
+          ui.set('esp.cam', 'cam: locked \u00b7 ' + liveList.length + 'e');
+        }
+      } else if (camLocked) {
+        camLocked = false;
+        esp.setCamera(null);
+        ui.set('esp.cam', 'cam: searching');
+      }
+    }, 16);
 
     // Unity owns the canvas context menu and F-keys; keep the panel from
     // swallowing a hotkey the moment the menu closes.

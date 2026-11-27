@@ -67,7 +67,7 @@
     opts = opts || {};
     var byId = new Map();
     var selfId = 0;
-    var stats = { packets: 0, parsed: 0, records: 0, failed: 0, sockets: 0 };
+    var stats = { packets: 0, parsed: 0, records: 0, failed: 0, skipped: 0, sockets: 0 };
     var onUpdate = typeof opts.onUpdate === 'function' ? opts.onUpdate : null;
     var report = typeof opts.onStats === 'function' ? opts.onStats : null;
 
@@ -94,10 +94,10 @@
         }
         if (!isPos(pos) || !motion) continue;
         var x = pos.f[0x80], y = pos.f[0x81], z = pos.f[0x82];
-        if (typeof x !== 'number' || typeof y !== 'number' || typeof z !== 'number') return;
+        if (typeof x !== 'number' || typeof y !== 'number' || typeof z !== 'number') continue;
         // Guard the projection later: a NaN in a matrix spreads to everything.
-        if (!isFinite(x) || !isFinite(y) || !isFinite(z)) return;
-        if (Math.abs(x) > 4000 || Math.abs(y) > 4000 || Math.abs(z) > 4000) return;
+        if (!isFinite(x) || !isFinite(y) || !isFinite(z)) continue;
+        if (Math.abs(x) > 4000 || Math.abs(y) > 4000 || Math.abs(z) > 4000) continue;
         var ent = byId.get(player.id);
         if (!ent) {
           ent = { id: player.id, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, hits: 0, seen: 0 };
@@ -131,7 +131,16 @@
       return out;
     }
 
+    // The server sends a full update per player per tick; decoding every frame
+    // of that pinned the main thread at 60pkt/s xN and showed up as input lag.
+    // Positions are absolute, so dropping same-tick frames loses nothing.
+    var MIN_INGEST_MS = 24;
+    var lastIngest = 0;
+
     function handle(buf) {
+      var now = performance.now();
+      if (now - lastIngest < MIN_INGEST_MS) { stats.skipped++; return; }
+      lastIngest = now;
       var objs;
       try { objs = parsePacket(buf); } catch (err) { stats.failed++; return; }
       if (objs.length) ingest(objs);
@@ -147,7 +156,7 @@
 
     var api = {
       entities: list,
-      feed: function (u8) { sink(u8); },
+      feed: function (u8) { handle(u8); },
       get selfId() { return selfId; },
       get stats() { return stats; },
       reconfigure: function (patch) { Object.assign(opts, patch || {}); },
