@@ -1,0 +1,5 @@
+# scraped + unpacked game artifacts (large, regenerate with tools/)
+capture/
+build/
+ui/preview.html
+node_modules/

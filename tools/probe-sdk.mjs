@@ -1,0 +1,13 @@
+import { readFileSync } from 'node:fs';
+const s = readFileSync(new URL('../capture/sdk.js', import.meta.url), 'utf8');
+console.log('--- head ---');
+console.log(s.slice(0, 1800));
+console.log('\n--- keys ---');
+const ids = s.match(/[A-Za-z_$][\w$]{3,}/g) || [];
+const freq = new Map();
+for (const id of ids) freq.set(id, (freq.get(id) || 0) + 1);
+console.log([...freq].filter(([,n]) => n > 6).sort((a,b)=>b[1]-a[1]).slice(0,60).map(([k,n])=>k+':'+n).join(' '));
+console.log('\n--- urls ---');
+console.log([...(s.match(/https?:\/\/[^"'\\s)]+/g) || [])].slice(0,30).join('\n'));
+console.log('\n--- api paths ---');
+console.log([...(s.match(/["'][\/][a-z0-9_\-\/]{3,}["']/gi) || [])].slice(0,40).join(' '));

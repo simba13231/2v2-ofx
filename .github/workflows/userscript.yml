@@ -1,0 +1,59 @@
+name: userscript
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'ui/**'
+      - 'tools/build-userscript.mjs'
+      - 'tools/userscript.config.json'
+      - '.github/workflows/userscript.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: userscript-dist
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      OFX_UPDATE_OWNER: ${{ github.repository_owner }}
+      OFX_UPDATE_REPO: ${{ github.event.repository.name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # version is derived from commit count
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: build userscript
+        run: node tools/build-userscript.mjs
+
+      - name: verify bundle
+        run: |
+          node --check dist/ofx-2v2.user.js
+          grep -q '@updateURL' dist/ofx-2v2.user.js
+          grep -q '@downloadURL' dist/ofx-2v2.user.js
+          sed -n '1,16p' dist/ofx-2v2.user.js
+
+      - name: publish to dist branch
+        run: |
+          set -euo pipefail
+          git config user.name  'ofx-bot'
+          git config user.email 'ofx-bot@users.noreply.github.com'
+          version=$(sed -n 's#^// @version      ##p' dist/ofx-2v2.user.js)
+          mkdir -p /tmp/pub
+          cp dist/ofx-2v2.user.js /tmp/pub/
+          git checkout --orphan dist-build
+          git rm -rf . --quiet || true
+          cp /tmp/pub/ofx-2v2.user.js .
+          git add ofx-2v2.user.js
+          git commit -m "build: v$version"
+          git push --force origin dist-build:dist
+          echo "install: https://raw.githubusercontent.com/$OFX_UPDATE_OWNER/$OFX_UPDATE_REPO/dist/ofx-2v2.user.js"

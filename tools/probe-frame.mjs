@@ -1,0 +1,27 @@
+function perspective(fovy, aspect, near, far) {
+  var f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
+  return new Float32Array([f/aspect,0,0,0, 0,f,0,0, 0,0,(far+near)*nf,-1, 0,0,2*far*near*nf,0]);
+}
+function lookAt(eye, target, up) {
+  var zx = eye.x-target.x, zy = eye.y-target.y, zz = eye.z-target.z;
+  var zl = Math.hypot(zx,zy,zz)||1; zx/=zl; zy/=zl; zz/=zl;
+  var xx = up.y*zz-up.z*zy, xy = up.z*zx-up.x*zz, xz = up.x*zy-up.y*zx;
+  var xl = Math.hypot(xx,xy,xz)||1; xx/=xl; xy/=xl; xz/=xl;
+  var yx = zy*xz-zz*xy, yy = zz*xx-zx*xz, yz = zx*xy-zy*xx;
+  return new Float32Array([xx,yx,zx,0, xy,yy,zy,0, xz,yz,zz,0,
+    -(xx*eye.x+xy*eye.y+xz*eye.z), -(yx*eye.x+yy*eye.y+yz*eye.z), -(zx*eye.x+zy*eye.y+zz*eye.z), 1]);
+}
+function mul(a,b){var o=new Float32Array(16);for(var c=0;c<4;c++)for(var r=0;r<4;r++)o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];return o;}
+function project(m,p){
+  var cx=m[0]*p.x+m[4]*p.y+m[8]*p.z+m[12], cy=m[1]*p.x+m[5]*p.y+m[9]*p.z+m[13];
+  var cw=m[3]*p.x+m[7]*p.y+m[11]*p.z+m[15];
+  if(!(cw>0.0001))return null;
+  return {x:((cx/cw)*0.5+0.5)*728, y:(0.5-(cy/cw)*0.5)*800, w:cw};
+}
+var eye={x:0,y:2.3,z:5};
+var m=mul(perspective(70*Math.PI/180,728/800,0.1,200), lookAt(eye,{x:5,y:1.25,z:-9},{x:0,y:1,z:0}));
+var bots=[['sprout',-4.2,-6],['crisper',-0.6,-9.5],['three-eyes',3.4,-7.5]];
+for (const [n,x,z] of bots) {
+  var head=project(m,{x,y:1.72,z}), feet=project(m,{x,y:0,z});
+  console.log(n, 'head', JSON.stringify(head), 'feet', JSON.stringify(feet));
+}

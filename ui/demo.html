@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ofx — 2v2.io harness</title>
+<style>
+  html,body{margin:0;height:100%;background:#080a0d;overflow:hidden;font-family:ui-monospace,monospace}
+  #game{position:fixed;inset:0;display:block}
+  .hud{position:fixed;left:16px;bottom:14px;color:#4b5462;font-size:11px;line-height:1.7;letter-spacing:.04em;pointer-events:none}
+  .hud b{color:#8b94a3;font-weight:500}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div class="hud"><b>2v2.io</b> — harness stage · INSERT menu · bots are simulated</div>
+<script src="menu.js"></script>
+<script src="esp.js"></script>
+<script>window.OFX_BOOT = { width: 420, height: 660, x: 288, y: 60 };</script>
+<script src="boot.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  /* --- minimal column-major mat4, same convention the overlay expects --- */
+  function perspective(fovy, aspect, near, far) {
+    var f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
+    return new Float32Array([
+      f / aspect, 0, 0, 0,
+      0, f, 0, 0,
+      0, 0, (far + near) * nf, -1,
+      0, 0, 2 * far * near * nf, 0,
+    ]);
+  }
+  function lookAt(eye, target, up) {
+    var zx = eye.x - target.x, zy = eye.y - target.y, zz = eye.z - target.z;
+    var zl = Math.hypot(zx, zy, zz) || 1; zx /= zl; zy /= zl; zz /= zl;
+    var xx = up.y * zz - up.z * zy, xy = up.z * zx - up.x * zz, xz = up.x * zy - up.y * zx;
+    var xl = Math.hypot(xx, xy, xz) || 1; xx /= xl; xy /= xl; xz /= xl;
+    var yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
+    return new Float32Array([
+      xx, yx, zx, 0,
+      xy, yy, zy, 0,
+      xz, yz, zz, 0,
+      -(xx * eye.x + xy * eye.y + xz * eye.z),
+      -(yx * eye.x + yy * eye.y + yz * eye.z),
+      -(zx * eye.x + zy * eye.y + zz * eye.z),
+      1,
+    ]);
+  }
+  function mul(a, b) {
+    var o = new Float32Array(16);
+    for (var c = 0; c < 4; c++) {
+      for (var r = 0; r < 4; r++) {
+        o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
+      }
+    }
+    return o;
+  }
+  function project(m, p, W, H) {
+    var cx = m[0] * p.x + m[4] * p.y + m[8] * p.z + m[12];
+    var cy = m[1] * p.x + m[5] * p.y + m[9] * p.z + m[13];
+    var cw = m[3] * p.x + m[7] * p.y + m[11] * p.z + m[15];
+    if (!(cw > 0.0001)) return null;
+    return { x: (cx / cw * 0.5 + 0.5) * W, y: (0.5 - cy / cw * 0.5) * H };
+  }
+
+  var cv = document.getElementById('game');
+  var ctx = cv.getContext('2d');
+  function resize() { cv.width = innerWidth; cv.height = innerHeight; }
+  addEventListener('resize', resize); resize();
+
+  /* --- simulated match --- */
+  var bots = [
+    { id: 1, name: 'sprout', team: false, hp: 78, maxHp: 100, pos: { x: -1.75, y: 0, z: -5.0 }, phase: 0.0, speed: 0.55 },
+    { id: 2, name: 'crisper', team: false, hp: 34, maxHp: 100, pos: { x: -0.33, y: 0, z: -9.5 }, phase: 1.7, speed: 0.42 },
+    { id: 3, name: 'three-eyes', team: true, hp: 100, maxHp: 100, pos: { x: 1.56, y: 0, z: -7.5 }, phase: 3.1, speed: 0.7 },
+  ];
+  var pickups = [
+    { name: 'AR',     pos: { x: -1.9, y: 0.2, z: -6.6 } },
+    { name: 'Shield', pos: { x: -0.5, y: 0.2, z: -12.0 } },
+    { name: 'Medkit', pos: { x: 0.9, y: 0.2, z: -9.0 } },
+    { name: 'Sniper', pos: { x: 2.2, y: 0.2, z: -14.5 } },
+  ];
+
+  function bonesFor(e) {
+    var p = e.pos, y = p.y, s = 1;
+    function v(dx, dy, dz) { return { x: p.x + dx * s, y: y + dy * s, z: p.z + dz * s }; }
+    return {
+      head: v(0, 1.72, 0), neck: v(0, 1.5, 0), chest: v(0, 1.28, 0), pelvis: v(0, 0.98, 0),
+      lShoulder: v(-0.22, 1.45, 0), rShoulder: v(0.22, 1.45, 0),
+      lElbow: v(-0.34, 1.16, 0.05), rElbow: v(0.34, 1.16, 0.05),
+      lHand: v(-0.38, 0.92, 0.12), rHand: v(0.38, 0.92, 0.12),
+      lHip: v(-0.13, 0.95, 0), rHip: v(0.13, 0.95, 0),
+      lKnee: v(-0.15, 0.5, 0.02), rKnee: v(0.15, 0.5, 0.02),
+      lFoot: v(-0.16, 0.05, 0), rFoot: v(0.16, 0.05, 0),
+    };
+  }
+
+  function drawWorld(m, W, H) {
+    ctx.fillStyle = '#080a0d';
+    ctx.fillRect(0, 0, W, H);
+
+    // floor grid
+    ctx.strokeStyle = 'rgba(34,211,238,.10)';
+    ctx.lineWidth = 1;
+    var span = 24, step = 3;
+    for (var g = -span; g <= span; g += step) {
+      var a = project(m, { x: g, y: 0, z: -span }, W, H);
+      var b = project(m, { x: g, y: 0, z: span }, W, H);
+      if (a && b) { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+      var c = project(m, { x: -span, y: 0, z: g }, W, H);
+      var d = project(m, { x: span, y: 0, z: g }, W, H);
+      if (c && d) { ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.stroke(); }
+    }
+
+    // bot bodies
+    bots.forEach(function (e) {
+      var head = project(m, { x: e.pos.x, y: e.pos.y + 1.72, z: e.pos.z }, W, H);
+      var feet = project(m, { x: e.pos.x, y: e.pos.y, z: e.pos.z }, W, H);
+      if (!head || !feet) return;
+      var h = Math.abs(feet.y - head.y), w = h * 0.34;
+      ctx.fillStyle = e.team ? 'rgba(74,222,128,.16)' : 'rgba(244,63,94,.16)';
+      ctx.strokeStyle = e.team ? 'rgba(74,222,128,.5)' : 'rgba(244,63,94,.5)';
+      ctx.fillRect(head.x - w / 2, head.y, w, h);
+      ctx.strokeRect(head.x - w / 2, head.y, w, h);
+      ctx.fillStyle = e.team ? '#4ade80' : '#f43f5e';
+      ctx.beginPath(); ctx.arc(head.x, head.y - 4, 4, 0, 6.2832); ctx.fill();
+    });
+
+    // pickups
+    ctx.fillStyle = 'rgba(250,204,21,.75)';
+    pickups.forEach(function (it) {
+      var p = project(m, { x: it.pos.x, y: it.pos.y + 0.25, z: it.pos.z }, W, H);
+      if (!p) return;
+      ctx.fillRect(p.x - 4, p.y - 4, 8, 8);
+    });
+  }
+
+  var t0 = performance.now();
+  function frame(now) {
+    var time = (now - t0) / 1000;
+    var W = innerWidth, H = innerHeight;
+    if (cv.width !== W || cv.height !== H) resize();
+
+    var eye = {
+      x: Math.sin(time * 0.18) * 2.2,
+      y: 2.3 + Math.sin(time * 0.31) * 0.2,
+      z: 5.0 + Math.cos(time * 0.18) * 0.8,
+    };
+    var view = lookAt(eye, { x: 5.0, y: 1.25, z: -9 }, { x: 0, y: 1, z: 0 });
+    var proj = perspective(70 * Math.PI / 180, W / H, 0.1, 200);
+    var m = mul(proj, view);
+
+    bots.forEach(function (e) {
+      e.pos.x += Math.sin(time * e.speed + e.phase) * 0.006;
+      e.pos.z += Math.cos(time * e.speed * 0.7 + e.phase) * 0.004;
+      e.hp = Math.max(12, Math.min(100, e.hp + Math.sin(time * 0.6 + e.phase) * 0.25));
+    });
+
+    drawWorld(m, W, H);
+
+    if (window.OFX && window.OFX.ready) {
+      window.OFX.setCamera({ matrix: m, pos: eye, width: W, height: H });
+      window.OFX.setEntities(bots.map(function (e) {
+        return {
+          id: e.id, name: e.name, team: e.team, hp: e.hp, maxHp: e.maxHp,
+          pos: { x: e.pos.x, y: e.pos.y, z: e.pos.z },
+          bones: bonesFor(e), visible: true, distance: null,
+        };
+      }));
+      window.OFX.setItems(pickups);
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  // open the menu for the harness so the panel is visible on load
+  addEventListener('ofx:ready', function () {
+    window.OFX.ui.open();
+    window.OFX.ui.set('esp.skeleton', true);
+    window.OFX.ui.set('esp.dist', true);
+  }, { once: true });
+})();
+</script>
+</body>
+</html>

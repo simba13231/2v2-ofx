@@ -1,0 +1,13 @@
+{
+  "name": "2v2-io-bench",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "scripts": {
+    "scrape": "node tools/scrape.mjs https://2v2.io ./capture",
+    "capture": "node tools/capture-ws.mjs https://2v2.io ./capture/ws-frames.ndjson"
+  },
+  "devDependencies": {
+    "playwright": "^1.47.0"
+  }
+}

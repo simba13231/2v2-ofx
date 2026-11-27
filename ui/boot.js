@@ -1,0 +1,131 @@
+/* ofx boot — mounts the menu, the ESP overlay, and the bridge the feature
+ * layer talks to. Runs on DOM ready; single instance.
+ *
+ *   window.OFX.setCamera({ matrix, pos })
+ *   window.OFX.setEntities([...])
+ *   window.OFX.setItems([...])
+ */
+(function () {
+  'use strict';
+  if (window.OFX && window.OFX.ready) return;
+  if (!window.OfxMenu || !window.OfxEsp) {
+    console.error('[ofx] menu/esp missing — build order is menu.js, esp.js, boot.js');
+    return;
+  }
+
+  function start() {
+    if (window.OFX && window.OFX.ready) return;
+
+    var opts = Object.assign({
+      title: 'ofx',
+      subtitle: '2v2.io',
+      version: '0.1',
+      hotkey: 'Insert',
+    }, window.OFX_BOOT || {});
+    var ui = window.OfxMenu.mount(opts);
+
+    var esp = window.OfxEsp.mount();
+
+    /* ---- combat -------------------------------------------------- */
+    var combat = ui.addTab('Combat');
+    ui.section(combat, 'aimbot');
+    ui.toggle({ tab: combat, id: 'aim.on', label: 'Enable aimbot', value: false });
+    ui.keybind({ tab: combat, id: 'aim.key', label: 'Hold key', value: 'Mouse4' });
+    ui.slider({ tab: combat, id: 'aim.fov', label: 'FOV', min: 1, max: 45, value: 12, unit: '\u00b0' });
+    ui.slider({ tab: combat, id: 'aim.smooth', label: 'Smoothing', min: 0.05, max: 1, step: 0.05, value: 0.35, precision: 2 });
+    ui.select({ tab: combat, id: 'aim.bone', label: 'Target bone', options: ['Head', 'Chest', 'Neck', 'Pelvis'], value: 'Head' });
+    ui.toggle({ tab: combat, id: 'aim.visible', label: 'Visible only', value: true, hint: 'skip occluded targets' });
+    ui.section(combat, 'trigger');
+    ui.toggle({ tab: combat, id: 'trigger.on', label: 'Triggerbot', value: false });
+    ui.slider({ tab: combat, id: 'trigger.delay', label: 'Delay', min: 0, max: 250, step: 5, value: 45, unit: 'ms' });
+
+    /* ---- visuals -------------------------------------------------- */
+    var vis = ui.addTab('Visuals');
+    ui.section(vis, 'players');
+    ui.toggle({ tab: vis, id: 'esp.box', label: 'Box', value: true });
+    ui.toggle({ tab: vis, id: 'esp.name', label: 'Name', value: true });
+    ui.toggle({ tab: vis, id: 'esp.hp', label: 'Health bar', value: true });
+    ui.toggle({ tab: vis, id: 'esp.skeleton', label: 'Skeleton', value: false });
+    ui.toggle({ tab: vis, id: 'esp.dist', label: 'Distance', value: false });
+    ui.toggle({ tab: vis, id: 'esp.snapline', label: 'Snapline', value: false });
+    ui.section(vis, 'world');
+    ui.toggle({ tab: vis, id: 'esp.items', label: 'Item ESP', value: true });
+    ui.select({ tab: vis, id: 'esp.theme', label: 'Palette', options: ['Cyan', 'Red', 'White', 'Team'], value: 'Cyan' });
+    ui.slider({ tab: vis, id: 'esp.opacity', label: 'Opacity', min: 0.2, max: 1, step: 0.05, value: 0.85, precision: 2 });
+
+    /* ---- player --------------------------------------------------- */
+    var player = ui.addTab('Player');
+    ui.section(player, 'movement');
+    ui.toggle({ tab: player, id: 'move.speed', label: 'Speed modifier', value: false });
+    ui.slider({ tab: player, id: 'move.mult', label: 'Multiplier', min: 1, max: 3, step: 0.1, value: 1.4, precision: 1, unit: 'x' });
+    ui.toggle({ tab: player, id: 'move.bhop', label: 'Auto bhop', value: false });
+    ui.section(player, 'survival');
+    ui.toggle({ tab: player, id: 'hp.lock', label: 'Health lock', value: false, hint: 'server-authoritative — visual only' });
+    ui.slider({ tab: player, id: 'hp.value', label: 'Locked value', min: 1, max: 100, value: 100 });
+
+    /* ---- config --------------------------------------------------- */
+    var cfg = ui.addTab('Config');
+    ui.label({ tab: cfg, id: 'cfg.profile', label: 'profile: default' });
+    ui.button({ tab: cfg, id: 'cfg.copy', label: 'Copy config JSON', onClick: function () {
+      var text = ui.exportConfig();
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () { ui.notify('config copied'); }, function () { ui.notify('clipboard blocked'); });
+      } else {
+        console.log(text);
+        ui.notify('config logged to console');
+      }
+    } });
+    ui.button({ tab: cfg, id: 'cfg.reset', label: 'Reset to defaults', kind: 'danger', onClick: function () {
+      try { localStorage.removeItem('ofx.cheat.config.v1'); } catch (e) { /* storage blocked */ }
+      location.reload();
+    } });
+    ui.section(cfg, 'keys');
+    ui.label({ tab: cfg, id: 'cfg.k1', label: 'Insert \u2014 open / close menu' });
+    ui.label({ tab: cfg, id: 'cfg.k2', label: 'Escape \u2014 close menu' });
+
+    /* ---- esp binding ---------------------------------------------- */
+    var ESP_KEYS = {
+      'esp.box': 'box',
+      'esp.name': 'name',
+      'esp.hp': 'hp',
+      'esp.skeleton': 'skeleton',
+      'esp.dist': 'distance',
+      'esp.snapline': 'snapline',
+      'esp.items': 'items',
+      'esp.theme': 'theme',
+      'esp.opacity': 'opacity',
+    };
+    function syncEsp() {
+      var patch = {};
+      for (var id in ESP_KEYS) patch[ESP_KEYS[id]] = ui.get(id);
+      esp.configure(patch);
+    }
+    syncEsp();
+    ui.on('change', function (e) {
+      if (ESP_KEYS[e.id]) syncEsp();
+    });
+
+    // Unity owns the canvas context menu and F-keys; keep the panel from
+    // swallowing a hotkey the moment the menu closes.
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) ui.close();
+    });
+
+    window.OFX = {
+      ready: true,
+      ui: ui,
+      esp: esp,
+      setCamera: function (cam) { esp.setCamera(cam); },
+      setEntities: function (list) { esp.setEntities(list); },
+      setItems: function (list) { esp.setItems(list); },
+      version: '0.1.0',
+    };
+    window.dispatchEvent(new CustomEvent('ofx:ready', { detail: window.OFX }));
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', start, { once: true });
+  } else {
+    start();
+  }
+})();
