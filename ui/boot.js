@@ -13,9 +13,35 @@
     return;
   }
 
+  // A silent failure here looks identical to "the script never loaded", so
+  // anything thrown during mount screams in the corner instead of vanishing.
+  function fail(err) {
+    var msg = String((err && err.stack) || err);
+    console.error('[ofx] mount failed:', err);
+    try {
+      var box = document.createElement('div');
+      box.id = 'ofx-fatal';
+      box.textContent = 'ofx failed: ' + msg.split('\n')[0];
+      box.style.cssText = 'position:fixed;left:10px;bottom:10px;z-index:2147482002;' +
+        'max-width:70vw;padding:6px 9px;border-radius:6px;cursor:pointer;' +
+        'background:rgba(60,10,15,.94);border:1px solid #f43f5e;color:#fecdd3;' +
+        'font:600 11px ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap';
+      box.title = msg;
+      box.addEventListener('click', function () { box.remove(); });
+      (document.body || document.documentElement).appendChild(box);
+    } catch (_) { /* nothing left to report with */ }
+  }
+
   function start() {
     if (window.OFX && window.OFX.ready) return;
+    try {
+      mountAll();
+    } catch (err) {
+      fail(err);
+    }
+  }
 
+  function mountAll() {
     var opts = Object.assign({
       title: 'ofx',
       subtitle: '2v2.io',
@@ -115,11 +141,30 @@
       ready: true,
       ui: ui,
       esp: esp,
+      diag: {
+        mountedAt: Date.now(),
+        hotkey: opts.hotkey,
+        badge: !!ui.badge,
+        host: !!document.getElementById('ofx-menu-host'),
+        version: '0.1.0',
+      },
       setCamera: function (cam) { esp.setCamera(cam); },
       setEntities: function (list) { esp.setEntities(list); },
       setItems: function (list) { esp.setItems(list); },
       version: '0.1.0',
     };
+    // Ad stacks on this site append/rewrite documentElement children constantly.
+    // If anything detaches the overlay, put it back rather than dying silently.
+    setInterval(function () {
+      try {
+        var root = document.documentElement || document.body;
+        if (!root) return;
+        if (ui.host && !ui.host.isConnected) root.appendChild(ui.host);
+        if (ui.badge && !ui.badge.isConnected) root.appendChild(ui.badge);
+        if (esp.canvas && !esp.canvas.isConnected) root.appendChild(esp.canvas);
+      } catch (_) { /* page tearing down */ }
+    }, 2000);
+
     window.dispatchEvent(new CustomEvent('ofx:ready', { detail: window.OFX }));
   }
 

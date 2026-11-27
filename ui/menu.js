@@ -526,8 +526,16 @@
       }, false);
     });
 
+    // Unity parks its own keydown handlers on window and calls preventDefault
+    // freely; capture phase is the only way to be certain we see the key first.
+    function isHotkey(e) {
+      if (e.code === hotkey || e.key === hotkey) return true;
+      // CDP/synthetic events and some layouts omit code; Insert is VK 45.
+      if (hotkey === 'Insert' && (e.keyCode === 45 || e.which === 45 || e.key === 'Help')) return true;
+      return false;
+    }
     window.addEventListener('keydown', function (e) {
-      if (e.code === hotkey || e.key === hotkey) {
+      if (isHotkey(e)) {
         e.preventDefault();
         e.stopPropagation();
         setOpen(!state.open);
@@ -536,6 +544,41 @@
         setOpen(false);
       }
     }, true);
+
+    // Visible fallback: if the game swallows the hotkey, the badge still opens
+    // the panel. It doubles as proof the script actually ran.
+    var badge = null;
+    if (opts.badge !== false) {
+      badge = document.createElement('div');
+      badge.id = 'ofx-badge';
+      badge.textContent = 'ofx';
+      badge.title = 'ofx \u2014 click or press ' + hotkey;
+      var bs = badge.style;
+      bs.position = 'fixed';
+      bs.right = '10px';
+      bs.bottom = '10px';
+      bs.zIndex = '2147482001';
+      bs.padding = '3px 7px';
+      bs.borderRadius = '6px';
+      bs.border = '1px solid rgba(34,211,238,.45)';
+      bs.background = 'rgba(12,15,20,.82)';
+      bs.color = '#22d3ee';
+      bs.font = '600 10px ui-monospace,Menlo,Consolas,monospace';
+      bs.letterSpacing = '.06em';
+      bs.cursor = 'pointer';
+      bs.opacity = '0.55';
+      bs.pointerEvents = 'auto';
+      bs.userSelect = 'none';
+      bs.transition = 'opacity .15s';
+      badge.addEventListener('pointerenter', function () { bs.opacity = '1'; });
+      badge.addEventListener('pointerleave', function () { bs.opacity = '0.55'; });
+      badge.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+      badge.addEventListener('click', function (e) {
+        e.stopPropagation();
+        setOpen(!state.open);
+      });
+      (document.documentElement || document.body).appendChild(badge);
+    }
 
     window.addEventListener('resize', function () {
       state.w = Math.min(state.w, window.innerWidth - 16);
@@ -554,6 +597,7 @@
 
     var api = {
       host: host,
+      badge: badge,
       addTab: addTab,
       selectTab: selectTab,
       section: section,
