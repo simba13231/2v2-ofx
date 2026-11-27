@@ -1,5 +1,9 @@
 # scraped + unpacked game artifacts (large, regenerate with tools/)
 capture/
 build/
-ui/preview.html
 node_modules/
+
+# generated: ui/preview.html is a render artifact, dist/ is a build output
+# (CI publishes dist/ofx-2v2.user.js to the dist branch)
+ui/preview.html
+dist/
