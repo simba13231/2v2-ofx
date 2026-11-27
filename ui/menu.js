@@ -233,11 +233,23 @@
       btn.addEventListener('click', function () { selectTab(id); });
       tabList.appendChild(btn);
       tabs.push({ id: id, name: name, button: btn, section: section });
-      if (!state.tab) selectTab(id);
+      // state.tab comes from localStorage and can name a tab this build never
+      // creates; anything unknown must not block the first real tab from opening.
+      var known = false;
+      for (var i = 0; i < tabs.length; i++) if (tabs[i].id === state.tab) known = true;
+      if (!known) selectTab(tabs[0].id);
       return id;
     }
 
     function selectTab(id) {
+      // A persisted tab id can outlive the build that produced it (ids are
+      // per-mount). Falling back to the first tab beats rendering an empty pane.
+      var known = false;
+      for (var i = 0; i < tabs.length; i++) if (tabs[i].id === id) known = true;
+      if (!known) {
+        if (!tabs.length) return;
+        id = tabs[0].id;
+      }
       state.tab = id;
       tabs.forEach(function (t) {
         var active = t.id === id;
@@ -592,8 +604,7 @@
     if (typeof opts.x === 'number') state.x = opts.x;
     if (typeof opts.y === 'number') state.y = opts.y;
     applyGeometry();
-    if (!state.tab && tabs.length) selectTab(tabs[0].id);
-    else if (state.tab) selectTab(state.tab);
+    selectTab(state.tab || (tabs.length ? tabs[0].id : null));
 
     var api = {
       host: host,
