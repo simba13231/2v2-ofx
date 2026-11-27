@@ -1,0 +1,11 @@
+import fs from 'node:fs';
+const src = fs.readFileSync('ui/net.js', 'utf8');
+const win = {};
+new Function('window', src)(win);
+const api = win.OfxNet.mount({});
+const frames = JSON.parse(fs.readFileSync('capture/frames.json', 'utf8'));
+for (const f of frames) api.feed(new Uint8Array(Buffer.from(f.b64, 'base64')));
+const ents = api.entities();
+console.log('stats', JSON.stringify(api.stats));
+console.log('selfId', api.selfId);
+for (const e of ents) console.log('  id=' + e.id, 'pos=[' + [e.x, e.y, e.z].map(v => v.toFixed(2)).join(', ') + ']', 'yaw=' + e.yaw.toFixed(1), 'self=' + e.self);

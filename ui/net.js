@@ -13,7 +13,6 @@
  */
 (function () {
   'use strict';
-  if (window.OfxNet) return;
 
   var FIELD_RECORD = 0xff;
   var MARK_F32 = 0xca;
@@ -60,6 +59,10 @@
     return scratch.getFloat32(0, true);
   }
 
+  // The message handler is installed once per page; re-mounting swaps the sink
+  // so a fixed decoder can be hot-swapped without reloading the game.
+  var sink = null;
+
   function mount(opts) {
     opts = opts || {};
     var byId = new Map();
@@ -68,20 +71,28 @@
     var onUpdate = typeof opts.onUpdate === 'function' ? opts.onUpdate : null;
     var report = typeof opts.onStats === 'function' ? opts.onStats : null;
 
+    function isPos(o) {
+      return !!o && typeof o.f[0x80] === 'number' && typeof o.f[0x81] === 'number' && typeof o.f[0x82] === 'number';
+    }
+
     function ingest(objs) {
       stats.packets++;
       var index = new Map();
       for (var i = 0; i < objs.length; i++) index.set(objs[i].id, objs[i]);
       var seen = 0;
-      index.forEach(function (player) {
-        var motionId = player.f[0x00];
-        if (typeof motionId !== 'number') return;
-        var motion = index.get(motionId);
-        if (!motion) return;
-        var posId = motion.f[0x80];
-        if (typeof posId !== 'number') return;
-        var pos = index.get(posId);
-        if (!pos) return;
+      for (var k = 0; k < objs.length; k++) {
+        var player = objs[k];
+        if (typeof player.f[0x00] !== 'number') continue;
+        // Records arrive in threes: player -> motion -> position. The position
+        // record also sits at motionId + 256, which is the fallback when an
+        // unrelated record is interleaved.
+        var motion = objs[k + 1];
+        var pos = objs[k + 2];
+        if (!isPos(pos)) {
+          var alt = index.get((player.f[0x00] + 256) >>> 0);
+          if (isPos(alt)) pos = alt;
+        }
+        if (!isPos(pos) || !motion) continue;
         var x = pos.f[0x80], y = pos.f[0x81], z = pos.f[0x82];
         if (typeof x !== 'number' || typeof y !== 'number' || typeof z !== 'number') return;
         // Guard the projection later: a NaN in a matrix spreads to everything.
@@ -98,7 +109,7 @@
         ent.hits++;
         ent.seen = Date.now();
         seen++;
-      });
+      }
       stats.records += seen;
       if (seen) stats.parsed++;
       // The local player is the one the server keeps sending even when no one
@@ -132,9 +143,11 @@
       return null;
     }
 
+    sink = function (u8) { handle(u8); };
+
     var Real = window.WebSocket;
     if (!Real || Real.__ofxHooked) {
-      return { entities: list, get selfId() { return selfId; }, get stats() { return stats; }, reconfigure: function (patch) { Object.assign(opts, patch || {}); } };
+      return { entities: list, feed: function (u8) { sink(u8); }, get selfId() { return selfId; }, get stats() { return stats; }, reconfigure: function (patch) { Object.assign(opts, patch || {}); } };
     }
 
     function Wrapped(url, protocols) {
@@ -142,8 +155,11 @@
       stats.sockets++;
       try { ws.binaryType = 'arraybuffer'; } catch (_) {}
       ws.addEventListener('message', function (ev) {
+        // Resolve the sink at call time so a patched decoder can be dropped in
+        // while the match is running, without re-hooking the socket.
+        var fn = (window.OfxNet && window.OfxNet._sink) || sink;
         var bytes = toBytes(ev.data);
-        if (bytes) handle(bytes);
+        if (bytes) { try { fn(bytes); } catch (err) { stats.failed++; } }
         else if (ev.data && typeof ev.data.arrayBuffer === 'function') {
           ev.data.arrayBuffer().then(function (ab) { handle(new Uint8Array(ab)); });
         }
@@ -157,10 +173,14 @@
 
     var api = {
       entities: list,
+      feed: function (u8) { sink(u8); },
       get selfId() { return selfId; },
       get stats() { return stats; },
       reconfigure: function (patch) { Object.assign(opts, patch || {}); },
     };
+    window.OfxNet._api = api;
+    window.OfxNet._sink = handle;
+    window.OfxNet.feed = api.feed;
     window.OfxNet.entities = list;
     window.OfxNet.stats = stats;
     window.OfxNet.selfId = selfId;
