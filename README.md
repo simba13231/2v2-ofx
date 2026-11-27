@@ -5,7 +5,7 @@ Cheat menu + ESP overlay for 2v2.io, shipped as a Violentmonkey userscript.
 ## Install
 
 ```
-https://raw.githubusercontent.com/<owner>/2v2-ofx/dist/ofx-2v2.user.js
+https://raw.githubusercontent.com/simba13231/2v2-ofx/dist/ofx-2v2.user.js
 ```
 
 Open that URL with Violentmonkey enabled → it offers to install. Install from the
