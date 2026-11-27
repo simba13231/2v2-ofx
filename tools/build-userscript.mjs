@@ -14,7 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const MODULES = ['menu.js', 'esp.js', 'boot.js'];
+const MODULES = ['menu.js', 'esp.js', 'net.js', 'boot.js'];
 
 async function readConfig() {
   const raw = await readFile(path.join(ROOT, 'tools', 'userscript.config.json'), 'utf8');

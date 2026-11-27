@@ -74,6 +74,10 @@
     ui.toggle({ tab: vis, id: 'esp.skeleton', label: 'Skeleton', value: false });
     ui.toggle({ tab: vis, id: 'esp.dist', label: 'Distance', value: false });
     ui.toggle({ tab: vis, id: 'esp.snapline', label: 'Snapline', value: false });
+    ui.section(vis, 'radar');
+    ui.toggle({ tab: vis, id: 'esp.radar', label: 'Radar (live)', value: true, hint: 'reads the game netcode' });
+    ui.slider({ tab: vis, id: 'esp.range', label: 'Radar range', min: 40, max: 300, step: 10, value: 120, unit: 'm' });
+    ui.label({ tab: vis, id: 'esp.net', label: 'net: waiting for a match' });
     ui.section(vis, 'world');
     ui.toggle({ tab: vis, id: 'esp.items', label: 'Item ESP', value: true });
     ui.select({ tab: vis, id: 'esp.theme', label: 'Palette', options: ['Cyan', 'Red', 'White', 'Team'], value: 'Cyan' });
@@ -118,6 +122,8 @@
       'esp.dist': 'distance',
       'esp.snapline': 'snapline',
       'esp.items': 'items',
+      'esp.radar': 'radar',
+      'esp.range': 'radarRange',
       'esp.theme': 'theme',
       'esp.opacity': 'opacity',
     };
@@ -130,6 +136,25 @@
     ui.on('change', function (e) {
       if (ESP_KEYS[e.id]) syncEsp();
     });
+
+    /* ---- netcode bridge ------------------------------------------- */
+    // Every position on screen comes from the wire, so this works on the live
+    // game with no memory reads. Tabs that need memory stay dark until the
+    // il2cpp bridge lands.
+    var net = null;
+    try {
+      net = window.OfxNet.mount({
+        onUpdate: function (list, selfId) {
+          var me = null;
+          for (var i = 0; i < list.length; i++) if (list[i].id === selfId) me = list[i];
+          esp.setRadar(list, me);
+          ui.set('esp.net', list.length ? 'net: ' + (list.length - 1) + ' entities' : 'net: waiting for a match');
+        },
+      });
+    } catch (err) {
+      console.error('[ofx] net bridge failed:', err);
+      ui.set('esp.net', 'net: bridge failed');
+    }
 
     // Unity owns the canvas context menu and F-keys; keep the panel from
     // swallowing a hotkey the moment the menu closes.

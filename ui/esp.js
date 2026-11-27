@@ -20,6 +20,8 @@
     distance: false,
     items: true,
     snapline: false,
+    radar: false,
+    radarRange: 120,
     theme: 'Cyan',
     opacity: 0.85,
   };
@@ -78,6 +80,8 @@
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
     var entities = [];
     var items = [];
+    var radar = [];
+    var radarSelf = null;
     var camera = null;
     var running = true;
     var p0 = { x: 0, y: 0, z: 0, w: 0 };
@@ -201,10 +205,72 @@
       ctx.globalAlpha = 1;
     }
 
+    // Radar works with zero camera data: the netcode hands us world positions,
+    // so a top-down map is drawable before any memory bridge exists.
+    function drawRadar(W, H) {
+      var pal = palette();
+      var r = 92;
+      var cx = 24 + r, cy = H - 24 - r;
+      var range = Math.max(10, settings.radarRange || 120);
+      var scale = r / range;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, settings.opacity);
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, 6.2832);
+      ctx.fillStyle = 'rgba(8,10,14,0.62)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(148,163,184,0.45)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r / 2, 0, 6.2832);
+      ctx.strokeStyle = 'rgba(148,163,184,0.22)';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx - r, cy); ctx.lineTo(cx + r, cy);
+      ctx.moveTo(cx, cy - r); ctx.lineTo(cx, cy + r);
+      ctx.strokeStyle = 'rgba(148,163,184,0.16)';
+      ctx.stroke();
+
+      var me = radarSelf;
+      var yaw = me && isFinite(me.yaw) ? me.yaw * Math.PI / 180 : 0;
+      var cos = Math.cos(yaw), sin = Math.sin(yaw);
+
+      for (var i = 0; i < radar.length; i++) {
+        var e = radar[i];
+        if (!me || e.id === me.id) continue;
+        var dx = e.x - me.x, dz = e.z - me.z;
+        var rx = dx * cos - dz * sin;
+        var rf = dx * sin + dz * cos;
+        var px = cx + rx * scale;
+        var py = cy - rf * scale;
+        if (px < cx - r || px > cx + r || py < cy - r || py > cy + r) continue;
+        var d = Math.sqrt(dx * dx + dz * dz);
+        ctx.beginPath();
+        ctx.arc(px, py, 3.2, 0, 6.2832);
+        ctx.fillStyle = pal.enemy;
+        ctx.fill();
+        if (d > 0) label(String(Math.round(d)) + 'm', px + 6, py + 3, pal.text, 9);
+      }
+
+      if (me) {
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - 6);
+        ctx.lineTo(cx - 4.5, cy + 5);
+        ctx.lineTo(cx + 4.5, cy + 5);
+        ctx.closePath();
+        ctx.fillStyle = pal.team;
+        ctx.fill();
+      }
+      label('radar ' + Math.round(range) + 'm', cx - r + 6, cy + r - 8, 'rgba(226,232,240,0.55)', 9);
+      ctx.restore();
+    }
+
     function frame() {
       if (!running) return;
       var W = window.innerWidth, H = window.innerHeight;
       ctx.clearRect(0, 0, W, H);
+      if (settings.radar && radar.length && radarSelf) drawRadar(W, H);
       if (camera && camera.matrix && entities.length + items.length > 0) {
         for (var i = 0; i < entities.length; i++) drawEntity(entities[i], W, H);
         if (settings.items) for (var j = 0; j < items.length; j++) drawItem(items[j], W, H);
@@ -225,6 +291,10 @@
       canvas: canvas,
       setCamera: function (cam) { camera = cam; },
       setEntities: function (list) { entities = Array.isArray(list) ? list : []; },
+      setRadar: function (list, self) {
+        radar = Array.isArray(list) ? list : [];
+        radarSelf = self || null;
+      },
       setItems: function (list) { items = Array.isArray(list) ? list : []; },
       configure: function (patch) { Object.assign(settings, patch || {}); },
       get settings() { return Object.assign({}, settings); },
