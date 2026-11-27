@@ -305,6 +305,9 @@
         return { x: o.x * window.innerWidth, y: o.y * window.innerHeight, z: o.z };
       },
       attach: attach,
+      // One synchronous paint. Browsers throttle rAF for hidden or offscreen
+      // tabs, so tests drive the loop by hand.
+      tick: function () { frame(); },
       detach: function () { running = false; canvas.remove(); },
       __project: project,
     };

@@ -145,10 +145,24 @@
 
     sink = function (u8) { handle(u8); };
 
+    var api = {
+      entities: list,
+      feed: function (u8) { sink(u8); },
+      get selfId() { return selfId; },
+      get stats() { return stats; },
+      reconfigure: function (patch) { Object.assign(opts, patch || {}); },
+    };
+
+    // Publishing the live api here, not after the hook, is what lets a patched
+    // decoder take over a socket that was wrapped by an earlier load.
+    window.OfxNet._api = api;
+    window.OfxNet._sink = handle;
+    window.OfxNet.feed = api.feed;
+    window.OfxNet.entities = list;
+    window.OfxNet.stats = stats;
+
     var Real = window.WebSocket;
-    if (!Real || Real.__ofxHooked) {
-      return { entities: list, feed: function (u8) { sink(u8); }, get selfId() { return selfId; }, get stats() { return stats; }, reconfigure: function (patch) { Object.assign(opts, patch || {}); } };
-    }
+    if (!Real || Real.__ofxHooked) return api;
 
     function Wrapped(url, protocols) {
       var ws = protocols ? new Real(url, protocols) : new Real(url);
@@ -171,19 +185,26 @@
     Wrapped.__ofxHooked = true;
     window.WebSocket = Wrapped;
 
-    var api = {
-      entities: list,
-      feed: function (u8) { sink(u8); },
-      get selfId() { return selfId; },
-      get stats() { return stats; },
-      reconfigure: function (patch) { Object.assign(opts, patch || {}); },
-    };
-    window.OfxNet._api = api;
-    window.OfxNet._sink = handle;
-    window.OfxNet.feed = api.feed;
-    window.OfxNet.entities = list;
-    window.OfxNet.stats = stats;
-    window.OfxNet.selfId = selfId;
+    // Unity's loader can capture the WebSocket constructor before this script
+    // runs, so also tap the prototype: the first send identifies a live socket
+    // and attaches our reader to it.
+    var proto = Real.prototype;
+    if (!proto.__ofxTap && typeof proto.send === 'function') {
+      proto.__ofxTap = true;
+      var origSend = proto.send;
+      proto.send = function () {
+        if (!this.__ofxNetBound) {
+          this.__ofxNetBound = true;
+          this.addEventListener('message', function (ev) {
+            var fn = window.OfxNet && window.OfxNet._sink;
+            var bytes = toBytes(ev.data);
+            if (fn && bytes) { try { fn(bytes); } catch (err) { stats.failed++; } }
+          });
+        }
+        return origSend.apply(this, arguments);
+      };
+    }
+
     return api;
   }
 

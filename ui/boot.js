@@ -68,10 +68,10 @@
     /* ---- visuals -------------------------------------------------- */
     var vis = ui.addTab('Visuals');
     ui.section(vis, 'players');
-    ui.toggle({ tab: vis, id: 'esp.box', label: 'Box', value: true });
-    ui.toggle({ tab: vis, id: 'esp.name', label: 'Name', value: true });
-    ui.toggle({ tab: vis, id: 'esp.hp', label: 'Health bar', value: true });
-    ui.toggle({ tab: vis, id: 'esp.skeleton', label: 'Skeleton', value: false });
+    ui.toggle({ tab: vis, id: 'esp.box', label: 'Box', value: true, hint: 'needs the camera matrix — pending' });
+    ui.toggle({ tab: vis, id: 'esp.name', label: 'Name', value: true, hint: 'needs the camera matrix — pending' });
+    ui.toggle({ tab: vis, id: 'esp.hp', label: 'Health bar', value: true, hint: 'needs health from memory — pending' });
+    ui.toggle({ tab: vis, id: 'esp.skeleton', label: 'Skeleton', value: false, hint: 'needs bone transforms — pending' });
     ui.toggle({ tab: vis, id: 'esp.dist', label: 'Distance', value: false });
     ui.toggle({ tab: vis, id: 'esp.snapline', label: 'Snapline', value: false });
     ui.section(vis, 'radar');
