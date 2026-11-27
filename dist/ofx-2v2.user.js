@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         2v2.io — ofx
 // @namespace    ofx.bench
-// @version      0.1.0
+// @version      0.1.1
 // @description  cheat menu + ESP overlay for 2v2.io
 // @author       ofx
 // @match        *://2v2.io/*
@@ -9,8 +9,6 @@
 // @run-at       document-start
 // @grant        none
 // @noframes
-// @updateURL    https://raw.githubusercontent.com/someuser/2v2-ofx/dist/ofx-2v2.user.js
-// @downloadURL  https://raw.githubusercontent.com/someuser/2v2-ofx/dist/ofx-2v2.user.js
 // ==/UserScript==
 /* ---- menu.js ---- */
 /* ofx cheat menu — zero-dependency overlay for Unity WebGL games.

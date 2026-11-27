@@ -1,0 +1,3 @@
+# keep the userscript byte-identical across platforms — VM reads the header raw
+* text=auto eol=lf
+*.user.js text eol=lf
