@@ -208,6 +208,14 @@
       setCamera: function (cam) { esp.setCamera(cam); },
       setEntities: function (list) { esp.setEntities(list); },
       setItems: function (list) { esp.setItems(list); },
+      // Console handle: OFX.cam() says whether the camera capture locked.
+      cam: function () {
+        var out = gfx ? gfx.status(liveSelf) : { gfx: false };
+        out.entities = liveList.length;
+        out.hasSelf = !!liveSelf;
+        console.log('[ofx] cam', out);
+        return out;
+      },
       // Console handle: OFX.net() answers "is the decoder alive" in one line.
       net: function () {
         var s = net ? net.stats : null;
